@@ -1,7 +1,7 @@
 [project]
 name = "pymemex"
-version = "0.1.0"
-description = "Python companion for the memex family: reads any Lance dataset (legacy or current layout), bridges to rmcp-memex via JSONL contract."
+version = "0.2.0"
+description = "Recovery + simplify + namespace-injection engine for the memex family. Reshapes legacy Python-lance datasets into rmcp-memex-native chunks."
 readme = "README.md"
 license = { text = "BUSL-1.1" }
 authors = [

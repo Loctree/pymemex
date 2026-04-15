@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-04-15
+
+### Added
+
+- **`RecoveryConfig`** (pydantic v2) — declarative config for legacy → rmcp-memex mapping. Fields: text/id/vector column overrides, namespace (static) or namespace_from_column (per-row), metadata_include, min_importance, permanent_only, include_embeddings.
+- **`auto_detect_columns()`** — heuristic column discovery: picks id from ("id", "uuid", "_id"), text from ("text", "summary", "content", "body"), vector as first fixed_size_list<float*>.
+- **`recover()`** generator — iterates source dataset, applies filters + namespace injection, yields rmcp-memex-compatible row dicts with fields: `id, namespace, text, vector, content_hash, metadata`.
+- **`pymemex recover` CLI command** — 11 options; writes JSONL or stdout; supports `--dry-run` stats mode.
+- **Tests** — `tests/test_recover.py` (unit + integration + round-trip) + `TestRecoverCommand` in `tests/test_cli.py` (CliRunner).
+
+### Changed
+
+- Package positioning: introspection → recovery + simplify + namespace-injection engine. `pyproject.toml` description and `__init__.py` docstring updated.
+
+### Migration note
+
+Flat legacy datasets (e.g. Python-lance ad-hoc tables without namespace) can now be turned into rmcp-memex-importable JSONL in one command. Target schema includes `namespace` field required by rmcp-memex `mcp_documents.lance`.
+
 ## [0.1.0] - 2026-04-15
 
 ### Added

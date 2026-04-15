@@ -4,6 +4,7 @@ MVP commands:
   - inspect: layout + schema + version tail
   - sample:  row sample (vectors hidden by default)
   - tables:  list .lance subtables (v2 layout only)
+  - recover: emit rmcp-memex-compatible JSONL from a legacy Lance dataset
 
 Future:
   - stats:  per-column statistics (null, unique, distributions)
@@ -13,6 +14,8 @@ Future:
 
 from __future__ import annotations
 
+import json
+import sys
 from pathlib import Path
 
 import click
@@ -21,6 +24,7 @@ from rich.table import Table
 
 from . import __version__
 from .core import LEGACY_ROOT, V2_SUBTABLE, detect_layout, list_subtables, open_dataset
+from .recover import RecoveryConfig, auto_detect_columns, recover
 from .schema import has_vector_column, inspect_columns, row_count, version_summary
 
 console = Console()
@@ -162,6 +166,158 @@ def tables(path: Path) -> None:
 
     for name in list_subtables(path):
         console.print(name)
+
+
+@click.command(name="recover")
+@click.argument(
+    "path",
+    type=click.Path(exists=True, file_okay=False, path_type=Path),
+)
+@click.option("--namespace", default=None, help="Static namespace to inject on every row.")
+@click.option(
+    "--namespace-from",
+    "namespace_from",
+    default=None,
+    help="Column whose value becomes the per-row namespace.",
+)
+@click.option("--text-column", default=None, help="Override text column (auto-detect if unset).")
+@click.option("--id-column", default=None, help="Override id column (auto-detect if unset).")
+@click.option(
+    "--vector-column",
+    default=None,
+    help="Override vector column (auto-detect if unset).",
+)
+@click.option(
+    "-m",
+    "--metadata-include",
+    "metadata_include",
+    multiple=True,
+    help="Include an extra column in metadata (repeatable: -m provider -m project).",
+)
+@click.option(
+    "--min-importance",
+    type=float,
+    default=None,
+    help="Skip rows whose importance column is below this threshold.",
+)
+@click.option(
+    "--permanent-only",
+    is_flag=True,
+    default=False,
+    help="Only emit rows where permanent=True.",
+)
+@click.option(
+    "--include-embeddings/--no-embeddings",
+    default=True,
+    help="Include vector column in output rows (default: on).",
+)
+@click.option("--table", default=None, help="Subtable name (v2 layout only).")
+@click.option(
+    "-o",
+    "--output",
+    type=click.Path(dir_okay=False, path_type=Path),
+    default=None,
+    help="JSONL output file (default: stdout).",
+)
+@click.option(
+    "--dry-run",
+    is_flag=True,
+    default=False,
+    help="Print stats + detected columns; do not emit JSONL.",
+)
+def recover_cmd(
+    path: Path,
+    namespace: str | None,
+    namespace_from: str | None,
+    text_column: str | None,
+    id_column: str | None,
+    vector_column: str | None,
+    metadata_include: tuple[str, ...],
+    min_importance: float | None,
+    permanent_only: bool,
+    include_embeddings: bool,
+    table: str | None,
+    output: Path | None,
+    dry_run: bool,
+) -> None:
+    """Recover a legacy Lance dataset into rmcp-memex-compatible JSONL rows."""
+    if namespace is None and namespace_from is None:
+        console.print(
+            "[red]error:[/red] provide either --namespace or --namespace-from."
+        )
+        raise SystemExit(2)
+
+    try:
+        config = RecoveryConfig(
+            text_column=text_column,
+            id_column=id_column,
+            vector_column=vector_column,
+            namespace=namespace,
+            namespace_from_column=namespace_from,
+            metadata_include=list(metadata_include),
+            min_importance=min_importance,
+            permanent_only=permanent_only,
+            include_embeddings=include_embeddings,
+        )
+    except ValueError as e:
+        console.print(f"[red]error:[/red] {e}")
+        raise SystemExit(2) from e
+
+    if dry_run:
+        info = open_dataset(path, table=table)
+        detected = auto_detect_columns(info)
+        resolved = {
+            "id": config.id_column or detected["id"],
+            "text": config.text_column or detected["text"],
+            "vector": config.vector_column or detected["vector"],
+        }
+        total_rows = row_count(info)
+
+        console.print(f"[bold]{path}[/bold]")
+        if info.table_name:
+            console.print(f"  table:          [green]{info.table_name}[/green]")
+        console.print(f"  total rows:     [yellow]{total_rows:,}[/yellow]")
+        console.print(f"  detected id:    [cyan]{resolved['id']}[/cyan]")
+        console.print(f"  detected text:  [cyan]{resolved['text']}[/cyan]")
+        console.print(f"  detected vec:   [cyan]{resolved['vector']}[/cyan]")
+        if config.namespace is not None:
+            console.print(f"  namespace:      [magenta]{config.namespace}[/magenta] (static)")
+        else:
+            console.print(
+                f"  namespace:      [magenta]<from {config.namespace_from_column}>[/magenta]"
+            )
+        if config.min_importance is not None:
+            console.print(f"  min importance: {config.min_importance}")
+        if config.permanent_only:
+            console.print("  permanent only: true")
+
+        # Count survivors without emitting JSONL.
+        emitted = 0
+        for _ in recover(path, config, table=table):
+            emitted += 1
+        console.print(f"  would emit:     [yellow]{emitted:,}[/yellow] rows")
+        return
+
+    # Real emission
+    if output is not None:
+        handle = output.open("w", encoding="utf-8")
+        close_handle = True
+    else:
+        handle = sys.stdout
+        close_handle = False
+
+    try:
+        for row in recover(path, config, table=table):
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    finally:
+        if close_handle:
+            handle.close()
+
+
+# Register under the CLI name "recover". Using click.command + add_command
+# rather than @main.command so the Python function name (recover_cmd) does not
+# shadow the imported recover() helper used above.
+main.add_command(recover_cmd)
 
 
 if __name__ == "__main__":
