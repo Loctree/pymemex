@@ -167,4 +167,4 @@ BUSL-1.1 (see `LICENSE`). Change License: Apache 2.0 on 2030-04-15.
 
 ---
 
-Vibecrafted. with AI Agents by VetCoders (c)2024-2026 The LibraxisAI Team
+Vibecrafted with AI Agents by Vetcoders (c)2024-2026
