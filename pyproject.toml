@@ -5,8 +5,7 @@ description = "Recovery + simplify + namespace-injection engine for the memex fa
 readme = "README.md"
 license = { text = "BUSL-1.1" }
 authors = [
-    { name = "Maciej Gad", email = "void@div0.space" },
-    { name = "Monika Szymanska", email = "hello@vetcoders.io" },
+    { name = "Vetcoders", email = "hello@vetcoders.io" },
 ]
 requires-python = ">=3.11"
 keywords = [

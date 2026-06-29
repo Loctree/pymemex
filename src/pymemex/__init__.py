@@ -11,7 +11,7 @@ Family:
   aicx         — canonical agent-session corpus
   pymemex      — Python recovery + introspection bridge (this)
 
-Vibecrafted. with AI Agents by VetCoders (c)2024-2026 The LibraxisAI Team
+Vibecrafted with AI Agents by Vetcoders (c)2024-2026
 """
 
 __version__ = "0.2.0"
